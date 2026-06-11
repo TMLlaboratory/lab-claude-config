@@ -16,6 +16,13 @@ cp settings.json ~/.claude/settings.json
 
 # ローカル設定はテンプレートをコピーして編集
 cp settings.local.json.example ~/.claude/settings.local.json
+
+# ステータスライン用スクリプトを配置して実行権限を付与
+cp statusline.sh ~/.claude/statusline.sh
+chmod +x ~/.claude/statusline.sh
+
+# SessionEnd フック用ディレクトリを作成
+mkdir -p ~/.claude/sessions
 ```
 
 ---
@@ -203,21 +210,29 @@ mkdir -p ~/.claude/sessions
 }
 ```
 
-**動作**: プロンプト下部に表示されるステータスラインを、シェルスクリプトの出力で動的に表示します。
+**動作**: プロンプト下部に表示されるステータスラインを、シェルスクリプトの出力で動的に表示します。  
+スクリプトは Claude Code から JSON を stdin で受け取り、モデル名・コンテキスト使用率・レート制限などをパースして整形出力します。
 
-**活用例**: 現在のブランチ名・未コミット件数・Python 仮想環境名・天気など、任意の情報を表示できます。
+**同梱の `statusline.sh` の表示内容（3行構成）**:
 
-シェルスクリプト例 (`~/.claude/statusline.sh`):
-
-```bash
-#!/bin/bash
-# Git ブランチ + 変更ファイル数を表示
-branch=$(git branch --show-current 2>/dev/null)
-changed=$(git status --short 2>/dev/null | wc -l | tr -d ' ')
-if [ -n "$branch" ]; then
-  echo " ⎇ ${branch}  ${changed} files changed"
-fi
 ```
+Line 1:  [モデル名]  │  ctx [グラデーションバー] XX%
+Line 2:  5h [バー] XX% ↻HH:MM:SS  │  7d [バー] XX% ↻HH:MM:SS  │  [組織名]
+Line 3:  [リポジトリ名]  [ブランチ名]  +追加行 -削除行
+```
+
+| 表示項目 | 説明 |
+|----------|------|
+| モデル名 | 現在使用中のモデル（Opus / Sonnet 等） |
+| ctx バー | コンテキストウィンドウの使用率（グリーン→イエロー→レッドのグラデーション） |
+| 5h / 7d バー | 5時間・7日レート制限の使用率とリセットまでの残り時間 |
+| 組織名 | ログイン中の Claude アカウントの組織名 |
+| Git 情報 | 現在のブランチ名 + staged/unstaged の追加・削除行数 |
+
+**プラン別の動作**:
+- **Pro/Max**: stdin JSON の `rate_limits` フィールドをそのまま使用（追加 API コールなし）
+- **Team**: macOS Keychain からトークンを取得し `/api/oauth/usage` を呼び出し（5分キャッシュ）
+- **API Key**: 「API Key」と表示
 
 ---
 
