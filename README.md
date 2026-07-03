@@ -3,7 +3,7 @@
 雲居研究室（TML Laboratory）の Claude Code グローバル設定テンプレートです。  
 `~/.claude/settings.json` に配置して使用します。
 
-> **最終更新**: 2026-06-11 / Claude Code v2.1.x 対応
+> **最終更新**: 2026-07-03 / Claude Code v2.1.x 対応
 
 ---
 
@@ -233,6 +233,99 @@ Line 3:  [リポジトリ名]  [ブランチ名]  +追加行 -削除行
 - **Pro/Max**: stdin JSON の `rate_limits` フィールドをそのまま使用（追加 API コールなし）
 - **Team**: macOS Keychain からトークンを取得し `/api/oauth/usage` を呼び出し（5分キャッシュ）
 - **API Key**: 「API Key」と表示
+
+---
+
+## 運用モード: Fable + Codex（オーケストレーション構成）
+
+**公式ドキュメント**: [Model configuration](https://code.claude.com/docs/en/model-config) / [Subagents](https://code.claude.com/docs/en/sub-agents)
+
+ルートの `settings.json`（[`model: "opusplan"`](#model-opusplan--ハイブリッドモデル)）はシンプルな標準構成です。ここではそれと**並列**の、もう一段踏み込んだ運用モードを示します。Fable 5 を「司令塔」としてプランニングに使い、実行は Sonnet 5、推論の重いタスクは Opus のサブエージェント、機械的作業は Sonnet のサブエージェント、別視点が欲しい場面では OpenAI Codex を対等な同僚として使う構成です。`opusplan` の Opus 枠を Fable 5 に差し替えることで、**プランニングだけ Fable 5**（＝Fable の消費を計画時に限定）にしつつ、実行は Sonnet 5 が回します。
+
+| モード | プランニング | 実行 | 追加要素 | 向き |
+|--------|------------|------|---------|------|
+| **opusplan**（デフォルト） | Opus | Sonnet | `settings.json` のみ | 標準・シンプル |
+| **Fable + Codex** | Fable 5 | Sonnet 5 | サブエージェント + CLAUDE.md + Codex | 複雑なタスクのオーケストレーション |
+
+設定一式は [`fable-codex/`](./fable-codex) にまとめてあります。
+
+### 役割分担
+
+| 役割 | モデル | 使いどころ |
+|------|--------|-----------|
+| プランニング（司令塔） | Fable 5 | 計画・分解・戦略。Plan Mode で動作 |
+| 実行 | Sonnet 5 | プランの遂行と委譲 |
+| `deep-reasoner`（サブエージェント） | Opus | アーキテクチャ、複雑なデバッグ、アルゴリズム設計 |
+| `fast-worker`（サブエージェント） | Sonnet | ボイラープレート、テスト、整形、簡単な編集 |
+| Codex（同僚） | OpenAI | 別視点。重要判断で Opus と並行させ良いとこ取り |
+
+### ① settings.json に env を追加
+
+`fable-codex/settings.json` はルートの `settings.json` にこの `env` を足した完成版です。
+
+```json
+"env": {
+  "ANTHROPIC_MODEL": "opusplan",
+  "ANTHROPIC_DEFAULT_OPUS_MODEL": "claude-fable-5[1m]",
+  "ANTHROPIC_DEFAULT_SONNET_MODEL": "claude-sonnet-5[1m]"
+}
+```
+
+**動作:** `opusplan` の Plan Mode 用モデル（＝Opus 枠）を Fable 5 に、実行用（Sonnet 枠）を Sonnet 5 に固定します。結果として **Plan Mode = Fable 5 / 実行 = Sonnet 5**。
+
+> [!NOTE]
+> `settings.json` の `env` は、同名のシェル環境変数があるとそちらが優先されます。`export ANTHROPIC_MODEL=...` などをシェル側で設定している場合は二重定義に注意してください。
+
+### ② サブエージェント
+
+`~/.claude/agents/` に配置します（`fable-codex/agents/` にあります）。
+
+`deep-reasoner.md`:
+
+```markdown
+---
+name: deep-reasoner
+description: Reasoning-heavy phases, architecture, complex debugging, algorithm design.
+model: claude-opus-4-8[1m]
+---
+Think thoroughly, return a concise conclusion the orchestrator can act on.
+```
+
+`fast-worker.md`:
+
+```markdown
+---
+name: fast-worker
+description: Mechanical tasks, boilerplate, tests, formatting, simple edits.
+model: claude-sonnet-5[1m]
+---
+Execute efficiently.
+```
+
+> [!WARNING]
+> `deep-reasoner` の `model` は **具体的なモデル ID**（`claude-opus-4-8[1m]`）で固定しています。`model: opus` と書くと、①の `ANTHROPIC_DEFAULT_OPUS_MODEL` による別名の書き換えで **Opus 枠まで Fable 5 に化けてしまう**ためです。新しい Opus に移行するときはこの ID を更新してください。また `CLAUDE_CODE_SUBAGENT_MODEL` はサブエージェントのモデル固定を上書きするので、**未設定**のままにしてください。
+
+### ③ CLAUDE.md（オーケストレーション方針）
+
+グローバルに効かせるなら `~/.claude/CLAUDE.md` に置きます（`fable-codex/CLAUDE.md` にあります）。プランニング=Fable、実行=Sonnet の役割分担と、作図の使い分け（構造図はコード / 絵的な図は画像生成）を定義しています。
+
+### ④ Codex のセットアップ（同僚エンジニアの経路・必須）
+
+バイナリを入れるだけでは不十分で、認証 + Claude Code へのプラグイン登録が要ります。
+
+1. codex CLI をインストールし、OpenAI アカウント（または API キー）でサインイン。`codex` が単体で動く状態にする。
+2. Claude Code 内で:
+
+   ```
+   /plugin marketplace add openai/codex-plugin-cc
+   /plugin install codex@openai-codex
+   /codex:setup
+   ```
+
+   `/codex:setup` まで通して初めて、`CLAUDE.md` 内の `/codex:rescue --background` などの `/codex:*` コマンドが使えるようになります。
+
+> [!TIP]
+> 実行フェーズの司令塔も Fable 5 にしたい場合は、`opusplan` をやめて `"model": "claude-fable-5[1m]"` に固定します（Fable の消費は増えます）。
 
 ---
 
