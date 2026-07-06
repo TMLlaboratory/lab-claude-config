@@ -21,6 +21,10 @@ cp settings.local.json.example ~/.claude/settings.local.json
 cp statusline.sh ~/.claude/statusline.sh
 chmod +x ~/.claude/statusline.sh
 
+# 常駐指示（CLAUDE.md）とスキルを配置
+cp CLAUDE.md ~/.claude/CLAUDE.md
+cp -r skills ~/.claude/skills
+
 # SessionEnd フック用ディレクトリを作成
 mkdir -p ~/.claude/sessions
 ```
