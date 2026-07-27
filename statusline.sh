@@ -215,14 +215,14 @@ fi
 BG1=237
 L1="$(bg $BG1)"
 L1+="$(fg 183)$(bld) ${MODEL} $(rst)"
-L1+="$(bg $BG1)$(div)"
-L1+="$(bg $BG1)$(fg 245) ctx "
-L1+="$(bar_fine "$CTX")$(rst)"
-L1+="$(bg $BG1)$(gradient "$CTX")$(bld) ${CTX}%$(rst)"
 if [ -n "$EFFORT" ]; then
   L1+="$(bg $BG1)$(div)"
   L1+="$(bg $BG1)$(fg "$(effort_fg "$EFFORT")")$(bld) effort:${EFFORT}$(rst)"
 fi
+L1+="$(bg $BG1)$(div)"
+L1+="$(bg $BG1)$(fg 245) ctx "
+L1+="$(bar_fine "$CTX")$(rst)"
+L1+="$(bg $BG1)$(gradient "$CTX")$(bld) ${CTX}%$(rst)"
 L1+="$(bg $BG1) $(rst)"
 
 # ═══════════════════════════════════════════════════════════════
